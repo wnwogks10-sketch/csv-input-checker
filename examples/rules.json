@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "trim": true,
+  "allowExtraColumns": true,
+  "uniqueBy": [
+    "id"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "name": "date",
+      "required": true,
+      "type": "date"
+    },
+    {
+      "name": "quantity",
+      "required": true,
+      "type": "integer",
+      "min": "1",
+      "max": "100"
+    },
+    {
+      "name": "amount",
+      "required": true,
+      "type": "number",
+      "min": "0"
+    },
+    {
+      "name": "status",
+      "required": true,
+      "type": "text",
+      "allowed": [
+        "대기",
+        "완료"
+      ]
+    }
+  ]
+}
