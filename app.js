@@ -1,10 +1,15 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let table = null, rules = null, result = null, dataToken = 0, rulesToken = 0;
+let table = null, rules = null, result = null, dataToken = 0, rulesToken = 0, autoRulesFile = null;
 const types = {text: '텍스트', integer: '정수', number: '소수', date: '날짜'};
 function invalidate(message = '규칙이나 파일이 바뀌었습니다. 다시 검사해 주세요.') {
   result = null; $('results').hidden = true; $('save-csv').disabled = $('save-json').disabled = true;
   $('error').textContent = ''; $('status').textContent = message;
+}
+function rulesEdited(message) {
+  rulesToken++; autoRulesFile = null;
+  invalidate(message);
+  $('check').disabled = !table || !rules;
 }
 function freshRules() { return {version: 1, columns: table.headers.map(name => ({name, required: false, type: 'text'})), uniqueBy: [], trim: true, allowExtraColumns: true}; }
 function readRules() {
@@ -35,7 +40,7 @@ function renderRules(config) {
       } else if (name === 'allowed') { control = document.createElement('textarea'); control.value = (rule.allowed || []).join('\n'); control.rows = 2; }
       else if (name === 'delete') {
         control = document.createElement('button'); control.textContent = '제외'; control.className = 'delete';
-        control.addEventListener('click', () => { tr.remove(); invalidate(); });
+        control.addEventListener('click', () => { tr.remove(); rulesEdited(); });
       } else {
         control = document.createElement('input'); control.type = ['required', 'unique'].includes(name) ? 'checkbox' : 'text';
         if (name === 'required') control.checked = rule.required === true;
@@ -43,7 +48,7 @@ function renderRules(config) {
         if (['min', 'max'].includes(name)) { control.value = rule[name] ?? ''; control.disabled = (rule.type || 'text') === 'text'; control.placeholder = '선택'; }
       }
       control.name = name; control.setAttribute('aria-label', `${rule.name} ${name}`);
-      control.addEventListener('input', () => invalidate()); control.addEventListener('change', () => invalidate());
+      control.addEventListener('input', () => rulesEdited()); control.addEventListener('change', () => rulesEdited());
       cell.append(control); tr.append(cell);
     }
     $('rule-body').append(tr);
@@ -63,7 +68,8 @@ async function loadData() {
     if (token !== dataToken) return;
     const delimiter = $('delimiter').value; table = CSVReview.parseCSV(text, delimiter === 'tab' ? '\t' : delimiter);
     $('file-meta').textContent = `${file.name} · ${table.rows.length.toLocaleString('ko-KR')}행 · ${table.headers.length}열`;
-    if (!rules) renderRules(freshRules());
+    if (!rules || autoRulesFile === file) { renderRules(freshRules()); autoRulesFile = file; }
+    else autoRulesFile = null;
     $('check').disabled = false; $('reset-rules').disabled = false;
     $('status').textContent = '현재 규칙으로 검사할 수 있습니다. 새 CSV를 골라도 기존 규칙은 유지됩니다.';
   } catch (error) { if (token === dataToken) { table = null; $('error').textContent = error.message; $('status').textContent = '파일을 확인한 뒤 다시 선택해 주세요.'; } }
@@ -96,20 +102,20 @@ function check() {
 }
 function download(name, content, type) { const url = URL.createObjectURL(new Blob([content], {type})); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 for (const id of ['data-file', 'encoding', 'delimiter']) $(id).addEventListener('change', loadData);
-for (const id of ['trim', 'extra-columns']) $(id).addEventListener('change', () => invalidate());
+for (const id of ['trim', 'extra-columns']) $(id).addEventListener('change', () => rulesEdited());
 $('check').addEventListener('click', check);
-$('sample').addEventListener('click', () => { dataToken++; rulesToken++; invalidate(); $('data-file').value = ''; $('rules-file').value = ''; $('encoding').value = 'utf-8'; $('delimiter').value = ','; table = CSVReview.parseCSV(CheckerSample.csv); renderRules(InputCheck.normalizeRules(CheckerSample.rules)); $('file-meta').textContent = '가상 예제 · 6행 · 5열'; check(); });
-$('clear').addEventListener('click', () => { dataToken++; rulesToken++; table = rules = null; invalidate('CSV를 선택하거나 가상 예제로 시작하세요.'); $('rules-area').hidden = true; $('rule-body').replaceChildren(); $('data-file').value = $('rules-file').value = $('new-column').value = ''; $('file-meta').textContent = '파일당 5 MB 이하 · 첫 행은 열 이름'; $('check').disabled = $('save-rules').disabled = true; $('encoding').value = 'utf-8'; $('delimiter').value = ','; });
-$('reset-rules').addEventListener('click', () => { if (table) { invalidate('CSV 열로 규칙을 초기화했습니다. 행 검사 규칙을 지정해 주세요.'); renderRules(freshRules()); } });
+$('sample').addEventListener('click', () => { dataToken++; rulesToken++; autoRulesFile = null; invalidate(); $('data-file').value = ''; $('rules-file').value = ''; $('encoding').value = 'utf-8'; $('delimiter').value = ','; table = CSVReview.parseCSV(CheckerSample.csv); renderRules(InputCheck.normalizeRules(CheckerSample.rules)); $('file-meta').textContent = '가상 예제 · 6행 · 5열'; check(); });
+$('clear').addEventListener('click', () => { dataToken++; rulesToken++; autoRulesFile = null; table = rules = null; invalidate('CSV를 선택하거나 가상 예제로 시작하세요.'); $('rules-area').hidden = true; $('rule-body').replaceChildren(); $('data-file').value = $('rules-file').value = $('new-column').value = ''; $('file-meta').textContent = '파일당 5 MB 이하 · 첫 행은 열 이름'; $('check').disabled = $('save-rules').disabled = true; $('encoding').value = 'utf-8'; $('delimiter').value = ','; });
+$('reset-rules').addEventListener('click', () => { if (table) { rulesEdited('CSV 열로 규칙을 초기화했습니다. 행 검사 규칙을 지정해 주세요.'); renderRules(freshRules()); } });
 $('add-column').addEventListener('click', () => {
-  try { const config = readRules(), name = $('new-column').value; if (!name.trim()) throw Error('추가할 열 이름을 입력해 주세요.'); config.columns.push({name, type: 'text', required: false}); const next = InputCheck.normalizeRules(config); invalidate(); renderRules(next); $('new-column').value = ''; } catch (error) { $('error').textContent = error.message; }
+  try { const config = readRules(), name = $('new-column').value; if (!name.trim()) throw Error('추가할 열 이름을 입력해 주세요.'); config.columns.push({name, type: 'text', required: false}); const next = InputCheck.normalizeRules(config); rulesEdited(); renderRules(next); $('new-column').value = ''; } catch (error) { $('error').textContent = error.message; }
 });
 $('save-rules').addEventListener('click', () => { try { download('input-rules.json', JSON.stringify(InputCheck.normalizeRules(readRules()), null, 2) + '\n', 'application/json'); } catch (error) { $('error').textContent = error.message; } });
 $('import-rules').addEventListener('click', () => { $('rules-file').value = ''; $('rules-file').click(); });
 $('rules-file').addEventListener('change', async () => {
   const file = $('rules-file').files[0]; if (!file) return;
   const token = ++rulesToken; invalidate('규칙을 읽고 있습니다.'); $('check').disabled = true;
-  try { if (file.size > 200000) throw Error('규칙 JSON은 200 KB 이하로 나눠 주세요.'); const text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()); const next = InputCheck.normalizeRules(JSON.parse(text)); if (token !== rulesToken) return; invalidate(); renderRules(next); $('status').textContent = '규칙을 불러왔습니다. CSV를 선택하거나 입력 검사하기를 눌러 주세요.'; } catch (error) { if (token === rulesToken) { $('error').textContent = '규칙을 읽지 못했습니다: ' + error.message; $('status').textContent = '기존 규칙은 유지했습니다. JSON 내용을 확인해 주세요.'; } } finally { if (token === rulesToken) $('check').disabled = !table || !rules; }
+  try { if (file.size > 200000) throw Error('규칙 JSON은 200 KB 이하로 나눠 주세요.'); const text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()); const next = InputCheck.normalizeRules(JSON.parse(text)); if (token !== rulesToken) return; autoRulesFile = null; invalidate(); renderRules(next); $('status').textContent = '규칙을 불러왔습니다. CSV를 선택하거나 입력 검사하기를 눌러 주세요.'; } catch (error) { if (token === rulesToken) { $('error').textContent = '규칙을 읽지 못했습니다: ' + error.message; $('status').textContent = '기존 규칙은 유지했습니다. JSON 내용을 확인해 주세요.'; } } finally { if (token === rulesToken) $('check').disabled = !table || !rules; }
 });
 $('save-csv').addEventListener('click', () => { if (result) download('input-issues.csv', CSVReview.csv([['scope', 'line', 'column', 'code', 'value', 'message'], ...result.issues.map(r => [r.scope, r.line ?? '', r.column, r.code, r.value, r.message])]), 'text/csv;charset=utf-8'); });
 $('save-json').addEventListener('click', () => { if (result) download('input-check-result.json', JSON.stringify(result, null, 2) + '\n', 'application/json'); });

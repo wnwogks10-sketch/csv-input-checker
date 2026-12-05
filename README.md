@@ -15,6 +15,12 @@ Download the complete folder and open `index.html` in a recent desktop Chrome or
 
 The app does not infer business rules or fix source values. Rules remain in the open page when you choose another CSV. **CSV 열로 규칙 초기화** replaces them with the new file's columns. **모두 비우기** clears the page; reloading also discards the current data and rules.
 
+## Changing rules while loading files
+
+Editing a rule while a rules JSON is still loading cancels that pending import, so a late file read cannot overwrite the edit. Resetting, adding, or removing a rule also cancels it. Invalid imports keep the existing rules.
+
+Before any edits, automatic rules follow encoding or delimiter corrections for the same selected CSV. Once you edit, import, or explicitly reset rules, they are retained when parsing settings change. Choosing a different CSV also retains existing rules; use the reset button if you want that file's columns instead.
+
 ## Included examples
 
 All example records are fictional.
